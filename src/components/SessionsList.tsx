@@ -1,59 +1,7 @@
-"use client";
+import { endSessionAction, listRecentSessions } from "@/app/actions/sessions";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
-
-type GameSession = {
-  id: string;
-  startedAt: string;
-  endedAt: string | null;
-  duration: number | null;
-  notes: string | null;
-  mood: string | null;
-  game: {
-    title: string;
-  };
-};
-
-export function SessionsList() {
-  const [sessions, setSessions] = useState<GameSession[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [endingSession, setEndingSession] = useState<string | null>(null);
-  const router = useRouter();
-
-  useEffect(() => {
-    fetchSessions();
-  }, []);
-
-  const fetchSessions = async () => {
-    try {
-      const response = await fetch("/api/sessions");
-      const data = await response.json();
-      setSessions(data);
-    } catch (error) {
-      console.error("Failed to fetch sessions:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleEndSession = async (sessionId: string) => {
-    setEndingSession(sessionId);
-    try {
-      const response = await fetch(`/api/sessions/${sessionId}/end`, {
-        method: "POST",
-      });
-
-      if (response.ok) {
-        router.refresh();
-        fetchSessions();
-      }
-    } catch (error) {
-      console.error("Failed to end session:", error);
-    } finally {
-      setEndingSession(null);
-    }
-  };
+export async function SessionsList() {
+  const sessions = await listRecentSessions();
 
   const formatDuration = (minutes: number | null) => {
     if (minutes === null) return "Active";
@@ -62,7 +10,7 @@ export function SessionsList() {
     return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
   };
 
-  const formatDate = (date: string) => {
+  const formatDate = (date: Date) => {
     return new Date(date).toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
@@ -71,16 +19,18 @@ export function SessionsList() {
     });
   };
 
-  if (isLoading) {
-    return <div className="text-center py-8">Loading sessions...</div>;
-  }
-
   if (sessions.length === 0) {
     return (
       <div className="text-center text-gray-500 py-8">
         <p>No gaming sessions yet. Start your first session above!</p>
       </div>
     );
+  }
+
+  async function endAction(formData: FormData) {
+    "use server";
+    const id = String(formData.get("id"));
+    await endSessionAction(id);
   }
 
   return (
@@ -116,16 +66,18 @@ export function SessionsList() {
                     : "bg-green-100 text-green-700"
                 }`}
               >
-                {formatDuration(session.duration)}
+                {formatDuration(session.duration as number | null)}
               </span>
               {!session.endedAt && (
-                <button
-                  onClick={() => handleEndSession(session.id)}
-                  disabled={endingSession === session.id}
-                  className="mt-2 block bg-red-500 hover:bg-red-600 disabled:bg-gray-400 text-white px-4 py-1 rounded text-sm transition-colors"
-                >
-                  {endingSession === session.id ? "Ending..." : "End Session"}
-                </button>
+                <form action={endAction}>
+                  <input type="hidden" name="id" value={session.id} />
+                  <button
+                    type="submit"
+                    className="mt-2 block bg-red-500 hover:bg-red-600 text-white px-4 py-1 rounded text-sm transition-colors"
+                  >
+                    End Session
+                  </button>
+                </form>
               )}
             </div>
           </div>
