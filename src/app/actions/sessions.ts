@@ -3,6 +3,7 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { MAX_NOTES_LENGTH, MAX_TITLE_LENGTH } from "@/lib/limits";
+import { MOODS } from "@/lib/moods";
 import { isValidTimeZone } from "@/lib/time";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -10,14 +11,7 @@ import type { Mood } from "../../generated/prisma";
 
 export type StartSessionState = { error?: string };
 
-const MOODS: readonly Mood[] = [
-  "HAPPY",
-  "NEUTRAL",
-  "FRUSTRATED",
-  "EXCITED",
-  "FOCUSED",
-  "TIRED",
-];
+const MOOD_VALUES: readonly string[] = MOODS.map((m) => m.value);
 
 class ActiveSessionError extends Error {}
 
@@ -38,7 +32,7 @@ export async function startSessionAction(
     .replace(/\s+/g, " ");
   const notes = String(formData.get("notes") ?? "").trim() || null;
   const rawMood = String(formData.get("mood") ?? "").trim().toUpperCase();
-  const mood = (MOODS as readonly string[]).includes(rawMood)
+  const mood = MOOD_VALUES.includes(rawMood)
     ? (rawMood as Mood)
     : null;
   const timeZone = String(formData.get("timeZone") ?? "");

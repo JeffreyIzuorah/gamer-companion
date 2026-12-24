@@ -20,7 +20,7 @@ export function dayKey(date: Date, timeZone: string): string {
   }).format(date);
 }
 
-function previousDayKey(key: string): string {
+export function previousDayKey(key: string): string {
   const date = new Date(`${key}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() - 1);
   return date.toISOString().slice(0, 10);
@@ -65,4 +65,40 @@ export function formatDateTime(date: Date, timeZone: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+export function formatTime(date: Date, timeZone: string): string {
+  return date.toLocaleTimeString("en-US", { timeZone, hour: "numeric", minute: "2-digit" });
+}
+
+/** "Today", "Yesterday", or e.g. "Mon, Dec 21" for a YYYY-MM-DD day key. */
+export function dayLabel(key: string, timeZone: string, now: Date = new Date()): string {
+  const today = dayKey(now, timeZone);
+  if (key === today) return "Today";
+  if (key === previousDayKey(today)) return "Yesterday";
+  return new Date(`${key}T12:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+/** Short weekday ("Mon") for a YYYY-MM-DD day key. */
+export function weekdayLabel(key: string): string {
+  return new Date(`${key}T12:00:00Z`).toLocaleDateString("en-US", {
+    timeZone: "UTC",
+    weekday: "short",
+  });
+}
+
+export function greeting(timeZone: string, now: Date = new Date()): string {
+  const hour =
+    Number(
+      new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" }).format(now)
+    ) % 24;
+  if (hour < 5) return "Late night session";
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
 }

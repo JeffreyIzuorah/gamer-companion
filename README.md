@@ -2,11 +2,22 @@
 
 A small web app for logging gaming sessions. Sign in with GitHub, start a session when you begin playing, end it when you stop, and the dashboard keeps track of your total sessions, time played and daily streak.
 
+![Dashboard](docs/screenshots/dashboard.png)
+
+<details>
+<summary>Landing page</summary>
+
+![Landing page](docs/screenshots/landing.png)
+
+</details>
+
 ## Features
 
 - **GitHub sign-in** with database-backed sessions (Auth.js)
-- **Session tracking:** start a session with a game, optional mood and notes; end it when you're done; delete mistakes
-- **Dashboard stats:** total sessions, total time played, and current daily streak
+- **Session tracking:** start a session with a game, optional mood and notes; a live "Now playing" timer runs until you end it; delete mistakes
+- **Dashboard stats:** total sessions, total time played, current daily streak and time played this week
+- **Activity and top games:** a last-7-days activity chart and your most-played games
+- **History grouped by day,** with per-day totals
 - **Time-zone aware:** days and times follow the user's own time zone, picked up from the browser
 - **One active session at a time,** enforced on the server, including against double-submits
 
@@ -88,12 +99,13 @@ src/
     dashboard/           Signed-in dashboard
     actions/sessions.ts  Server Actions: start, end and delete sessions
     api/auth/            Auth.js route handler
-  components/            Dashboard UI components
+  components/            UI components (dashboard panels, icons, shared styles in ui.ts)
   lib/
     auth.ts              Auth.js configuration
     prisma.ts            Prisma client
     sessions.ts          Read queries and stats
     time.ts              Time-zone, streak and formatting helpers
+    moods.ts             Mood options shared by client and server
 ```
 
 ## Status and future ideas
