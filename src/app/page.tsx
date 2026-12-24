@@ -15,7 +15,7 @@ export default async function HomePage() {
         <div className="text-center">
           <h1 className="text-5xl font-bold mb-6">Gaming Companion</h1>
           <p className="text-xl mb-8 text-slate-300">
-            Track your gaming sessions, analyze your playtime, and share with friends.
+            Track your gaming sessions, see how much you play, and keep a streak going.
           </p>
           
           <div className="space-x-4">
@@ -41,11 +41,11 @@ export default async function HomePage() {
           </div>
           <div className="bg-slate-800 p-6 rounded-lg">
             <h3 className="text-xl font-semibold mb-3">View Stats</h3>
-            <p className="text-slate-300">Analyze your gaming patterns and see detailed statistics.</p>
+            <p className="text-slate-300">Analyze your gaming patterns and see your total playtime.</p>
           </div>
           <div className="bg-slate-800 p-6 rounded-lg">
-            <h3 className="text-xl font-semibold mb-3">Share Progress</h3>
-            <p className="text-slate-300">Compare your gaming activity with friends.</p>
+            <h3 className="text-xl font-semibold mb-3">Stay Consistent</h3>
+            <p className="text-slate-300">Build a daily streak and note how each session felt.</p>
           </div>
         </div>
       </div>

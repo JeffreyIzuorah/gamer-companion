@@ -2,141 +2,113 @@
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { MAX_NOTES_LENGTH, MAX_TITLE_LENGTH } from "@/lib/limits";
+import { isValidTimeZone } from "@/lib/time";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import type { Mood } from "../../generated/prisma";
 
-export async function startSessionAction(formData: FormData) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    throw new Error("Unauthorized");
-  }
+export type StartSessionState = { error?: string };
 
-  const gameTitle = String(formData.get("gameTitle") || "").trim();
-  const notes = String(formData.get("notes") || "").trim() || null;
-  const rawMood = String(formData.get("mood") || "").trim().toUpperCase();
-  const allowedMoods: readonly Mood[] = [
-    "HAPPY",
-    "NEUTRAL",
-    "FRUSTRATED",
-    "EXCITED",
-    "FOCUSED",
-    "TIRED",
-  ];
-  const mood: Mood | null = (allowedMoods as readonly string[]).includes(rawMood)
+const MOODS: readonly Mood[] = [
+  "HAPPY",
+  "NEUTRAL",
+  "FRUSTRATED",
+  "EXCITED",
+  "FOCUSED",
+  "TIRED",
+];
+
+class ActiveSessionError extends Error {}
+
+async function requireUserId(): Promise<string> {
+  const session = await auth();
+  if (!session?.user?.id) redirect("/auth/signin");
+  return session.user.id;
+}
+
+export async function startSessionAction(
+  _prev: StartSessionState,
+  formData: FormData
+): Promise<StartSessionState> {
+  const userId = await requireUserId();
+
+  const gameTitle = String(formData.get("gameTitle") ?? "")
+    .trim()
+    .replace(/\s+/g, " ");
+  const notes = String(formData.get("notes") ?? "").trim() || null;
+  const rawMood = String(formData.get("mood") ?? "").trim().toUpperCase();
+  const mood = (MOODS as readonly string[]).includes(rawMood)
     ? (rawMood as Mood)
     : null;
+  const timeZone = String(formData.get("timeZone") ?? "");
 
-  if (!gameTitle) {
-    throw new Error("Game title is required");
-  }
+  if (!gameTitle) return { error: "Enter the game you're playing." };
+  if (gameTitle.length > MAX_TITLE_LENGTH)
+    return { error: `Game title must be ${MAX_TITLE_LENGTH} characters or fewer.` };
+  if (notes && notes.length > MAX_NOTES_LENGTH)
+    return { error: `Notes must be ${MAX_NOTES_LENGTH} characters or fewer.` };
 
-  const activeSession = await prisma.gameSession.findFirst({
-    where: { userId: session.user.id, endedAt: null },
-  });
+  try {
+    await prisma.$transaction(async (tx) => {
+      // Serialise starts per user so a double submit can't create two active sessions.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
 
-  if (activeSession) {
-    throw new Error("You already have an active session. End it first.");
-  }
+      const active = await tx.gameSession.findFirst({
+        where: { userId, endedAt: null },
+        select: { id: true },
+      });
+      if (active) throw new ActiveSessionError();
 
-  let game = await prisma.game.findFirst({
-    where: { title: { equals: gameTitle, mode: "insensitive" } },
-  });
+      const game =
+        (await tx.game.findFirst({
+          where: { title: { equals: gameTitle, mode: "insensitive" } },
+          select: { id: true },
+        })) ?? (await tx.game.create({ data: { title: gameTitle } }));
 
-  if (!game) {
-    game = await prisma.game.create({
-      data: {
-        title: gameTitle,
-        developer: "Unknown",
-        publisher: "Unknown",
-      },
+      await tx.gameSession.create({
+        data: { userId, gameId: game.id, notes, mood },
+      });
+
+      // Remember the browser's time zone so days and times match the user's clock.
+      if (isValidTimeZone(timeZone)) {
+        await tx.userPreference.upsert({
+          where: { userId },
+          update: { timezone: timeZone },
+          create: { userId, timezone: timeZone },
+        });
+      }
     });
+  } catch (error) {
+    if (error instanceof ActiveSessionError) {
+      return { error: "You already have an active session. End it first." };
+    }
+    console.error("startSessionAction failed", error);
+    return { error: "Couldn't start the session. Please try again." };
   }
 
-  await prisma.gameSession.create({
-    data: {
-      userId: session.user.id,
-      gameId: game.id,
-      notes,
-      mood,
-      startedAt: new Date(),
-    },
+  revalidatePath("/dashboard");
+  return {};
+}
+
+export async function endSessionAction(formData: FormData): Promise<void> {
+  const userId = await requireUserId();
+  const id = String(formData.get("id") ?? "");
+
+  // updateMany scoped to the owner and to active sessions: ending twice is a no-op.
+  await prisma.gameSession.updateMany({
+    where: { id, userId, endedAt: null },
+    data: { endedAt: new Date() },
   });
 
   revalidatePath("/dashboard");
 }
 
-export async function endSessionAction(sessionId: string) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    throw new Error("Unauthorized");
-  }
+export async function deleteSessionAction(formData: FormData): Promise<void> {
+  const userId = await requireUserId();
+  const id = String(formData.get("id") ?? "");
 
-  const gameSession = await prisma.gameSession.findFirst({
-    where: { id: sessionId, userId: session.user.id, endedAt: null },
-  });
-
-  if (!gameSession) {
-    throw new Error("Session not found");
-  }
-
-  const endedAt = new Date();
-
-  const updatedSession = await prisma.gameSession.update({
-    where: { id: sessionId },
-    data: { endedAt },
-    include: { game: true },
-  });
-
-  const durationMinutes = Math.floor(
-    (endedAt.getTime() - updatedSession.startedAt.getTime()) / 60000
-  );
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  await prisma.dailyGameSummary.upsert({
-    where: {
-      userId_gameId_date: {
-        userId: session.user.id,
-        gameId: updatedSession.gameId,
-        date: today,
-      },
-    },
-    update: {
-      totalMinutes: { increment: durationMinutes },
-      sessionCount: { increment: 1 },
-    },
-    create: {
-      userId: session.user.id,
-      gameId: gameSession.gameId,
-      date: today,
-      totalMinutes: durationMinutes,
-      sessionCount: 1,
-    },
-  });
+  await prisma.gameSession.deleteMany({ where: { id, userId } });
 
   revalidatePath("/dashboard");
 }
-
-export async function listRecentSessions() {
-  const session = await auth();
-  if (!session?.user?.id) {
-    throw new Error("Unauthorized");
-  }
-
-  const sessions = await prisma.gameSession.findMany({
-    where: { userId: session.user.id },
-    include: { game: { select: { title: true, coverImage: true } } },
-    orderBy: { startedAt: "desc" },
-    take: 20,
-  });
-
-  return sessions.map((s) => ({
-    ...s,
-    duration: s.endedAt
-      ? Math.floor((s.endedAt.getTime() - s.startedAt.getTime()) / 60000)
-      : null,
-  }));
-}
-
-

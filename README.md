@@ -1,36 +1,109 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Gaming Companion
 
-## Getting Started
+A small web app for logging gaming sessions. Sign in with GitHub, start a session when you begin playing, end it when you stop, and the dashboard keeps track of your total sessions, time played and daily streak.
 
-First, run the development server:
+## Features
+
+- **GitHub sign-in** with database-backed sessions (Auth.js)
+- **Session tracking:** start a session with a game, optional mood and notes; end it when you're done; delete mistakes
+- **Dashboard stats:** total sessions, total time played, and current daily streak
+- **Time-zone aware:** days and times follow the user's own time zone, picked up from the browser
+- **One active session at a time,** enforced on the server, including against double-submits
+
+## Tech stack
+
+- [Next.js 15](https://nextjs.org) (App Router, React Server Components, Server Actions)
+- [Auth.js v5](https://authjs.dev) with the Prisma adapter
+- [Prisma 6](https://www.prisma.io) and PostgreSQL
+- [Tailwind CSS 4](https://tailwindcss.com)
+- TypeScript
+
+## Running locally
+
+### 1. Prerequisites
+
+- Node.js 20 or newer
+- PostgreSQL 14 or newer, via either option below
+
+**Homebrew (macOS)**
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+brew install postgresql@16
+brew services start postgresql@16
+createdb gamer_companion
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Your connection string is `postgresql://<your-mac-username>@localhost:5432/gamer_companion`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**Docker**
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+docker compose up -d
+```
 
-## Learn More
+Your connection string is `postgresql://postgres:postgres@localhost:5432/gamer_companion` (the default in `.env.example`).
 
-To learn more about Next.js, take a look at the following resources:
+### 2. Create a GitHub OAuth app
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Go to [GitHub → Settings → Developer settings → OAuth Apps](https://github.com/settings/developers) and create a new app:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **Homepage URL:** `http://localhost:3000`
+- **Authorization callback URL:** `http://localhost:3000/api/auth/callback/github`
 
-## Deploy on Vercel
+Copy the client ID and generate a client secret.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### 3. Configure and run
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm install
+cp .env.example .env      # then fill in the values
+npx auth secret           # writes AUTH_SECRET to .env.local (or paste one into .env)
+npm run db:migrate        # creates the database tables
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+### Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the development server |
+| `npm run build` | Generate the Prisma client and build for production |
+| `npm start` | Serve the production build |
+| `npm run lint` | Run ESLint |
+| `npm run db:migrate` | Apply database migrations |
+| `npm run db:studio` | Browse the database in Prisma Studio |
+
+## Project structure
+
+```
+prisma/
+  schema.prisma          Database schema
+  migrations/            SQL migrations
+src/
+  app/
+    page.tsx             Landing page
+    auth/signin/         Sign-in page
+    dashboard/           Signed-in dashboard
+    actions/sessions.ts  Server Actions: start, end and delete sessions
+    api/auth/            Auth.js route handler
+  components/            Dashboard UI components
+  lib/
+    auth.ts              Auth.js configuration
+    prisma.ts            Prisma client
+    sessions.ts          Read queries and stats
+    time.ts              Time-zone, streak and formatting helpers
+```
+
+## Status and future ideas
+
+This project is feature-complete for its current scope: personal session tracking. The database schema already includes models for ideas that were planned but not built:
+
+- Friends and comparing activity (`Friendship`)
+- User profiles and preferences beyond time zone (`UserProfile`, `UserPreference`)
+- Achievements (`Achievement`, `UserAchievement`)
+- Game metadata: genres, platforms, cover art (`Genre`, `Platform`, `Game`)
+- Pre-aggregated daily stats for larger datasets (`DailyGameSummary`)
+
+Other natural next steps: editing sessions and adding past ones, game search backed by a catalogue such as IGDB, playtime charts, and more sign-in providers.

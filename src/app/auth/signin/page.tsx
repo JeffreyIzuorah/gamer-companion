@@ -10,7 +10,7 @@ export default async function SignInPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center">
+    <div className="min-h-screen bg-slate-100 text-gray-900 flex items-center justify-center">
       <div className="bg-white p-8 rounded-lg shadow-md w-full max-w-md">
         <h1 className="text-2xl font-bold text-center mb-6">Sign In</h1>
         
@@ -35,10 +35,6 @@ export default async function SignInPage() {
             Continue with GitHub
           </button>
         </form>
-
-        <p className="text-center text-sm text-gray-500 mt-4">
-          By signing in, you agree to our Terms of Service and Privacy Policy.
-        </p>
       </div>
     </div>
   );
